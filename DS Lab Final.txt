@@ -1,0 +1,243 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define MAX_NAME 50
+#define MAX_ACCOUNTS 50  
+typedef struct Transaction {
+    char type[20];
+    int amount;
+    struct Transaction *next;
+} Transaction;
+
+typedef struct Account {
+    int accNo;
+    char name[MAX_NAME];
+    int balance;
+    Transaction *history;
+} Account;
+
+Account accounts[MAX_ACCOUNTS]; 
+int accountCount = 0;          
+typedef struct QueueNode {
+    int accNo;
+    char type[20];
+    int amount;
+    struct QueueNode *next;
+} QueueNode;
+
+QueueNode *front = NULL, *rear = NULL;
+
+typedef struct StackNode {
+    int accNo;
+    char type[20];
+    int amount;
+    struct StackNode *next;
+} StackNode;
+
+StackNode *top = NULL;
+
+Account* findAccount(int accNo) {
+    for (int i = 0; i < accountCount; i++) {
+        if (accounts[i].accNo == accNo) {
+            return &accounts[i];
+        }
+    }
+    return NULL;
+}
+
+void createAccount(int accNo, char name[], int balance) {
+    if (findAccount(accNo)) {
+        printf("Account already exists!\n");
+        return;
+    }
+    if (accountCount >= MAX_ACCOUNTS) {
+        printf("Account limit reached!\n");
+        return;
+    }
+    accounts[accountCount].accNo = accNo;
+    strcpy(accounts[accountCount].name, name);
+    accounts[accountCount].balance = balance;
+    accounts[accountCount].history = NULL;
+    accountCount++;
+    printf("Account created successfully!\n");
+}
+
+void addTransaction(Account *acc, char type[], int amount) {
+    Transaction *newT = (Transaction *)malloc(sizeof(Transaction));
+    strcpy(newT->type, type);
+    newT->amount = amount;
+    newT->next = acc->history;
+    acc->history = newT;
+}
+
+void enqueue(int accNo, char type[], int amount) {
+    QueueNode *newNode = (QueueNode *)malloc(sizeof(QueueNode));
+    newNode->accNo = accNo;
+    strcpy(newNode->type, type);
+    newNode->amount = amount;
+    newNode->next = NULL;
+
+    if (rear == NULL) front = rear = newNode;
+    else {
+        rear->next = newNode;
+        rear = newNode;
+    }
+}
+
+QueueNode* dequeue() {
+    if (front == NULL) return NULL;
+    QueueNode *temp = front;
+    front = front->next;
+    if (front == NULL) rear = NULL;
+    return temp;
+}
+
+void push(int accNo, char type[], int amount) {
+    StackNode *newNode = (StackNode *)malloc(sizeof(StackNode));
+    newNode->accNo = accNo;
+    strcpy(newNode->type, type);
+    newNode->amount = amount;
+    newNode->next = top;
+    top = newNode;
+}
+
+StackNode* pop() {
+    if (top == NULL) return NULL;
+    StackNode *temp = top;
+    top = top->next;
+    return temp;
+}
+
+void processTransaction() {
+    QueueNode *t = dequeue();
+    if (!t) {
+        printf("No pending transactions.\n");
+        return;
+    }
+    Account *acc = findAccount(t->accNo);
+    if (!acc) {
+        printf("Account %d not found!\n", t->accNo);
+        free(t);
+        return;
+    }
+
+    if (strcmp(t->type, "deposit") == 0) {
+        acc->balance += t->amount;
+        addTransaction(acc, "deposit", t->amount);
+        push(acc->accNo, "deposit", t->amount);
+        printf("Deposited %d into account %d\n", t->amount, acc->accNo);
+    } else if (strcmp(t->type, "withdraw") == 0) {
+        if (acc->balance >= t->amount) {
+            acc->balance -= t->amount;
+            addTransaction(acc, "withdraw", t->amount);
+            push(acc->accNo, "withdraw", t->amount);
+            printf("Withdrew %d from account %d\n", t->amount, acc->accNo);
+        } else {
+            printf("Insufficient balance!\n");
+        }
+    }
+    free(t);
+}
+
+void undoLastTransaction() {
+    StackNode *s = pop();
+    if (!s) {
+        printf("No transaction to undo.\n");
+        return;
+    }
+    Account *acc = findAccount(s->accNo);
+    if (!acc) {
+        free(s);
+        return;
+    }
+
+    if (strcmp(s->type, "deposit") == 0) {
+        acc->balance -= s->amount;
+        printf("Undo deposit of %d from account %d\n", s->amount, acc->accNo);
+    } else if (strcmp(s->type, "withdraw") == 0) {
+        acc->balance += s->amount;
+        printf("Undo withdraw of %d from account %d\n", s->amount, acc->accNo);
+    }
+    free(s);
+}
+
+void showAccount(int accNo) {
+    Account *acc = findAccount(accNo);
+    if (!acc) {
+        printf("Account not found!\n");
+        return;
+    }
+    printf("\n--- Account Info ---\n");
+    printf("Acc No: %d\nName: %s\nBalance: %d\n", acc->accNo, acc->name, acc->balance);
+
+    printf("Transactions: ");
+    Transaction *t = acc->history;
+    if (!t) printf("No transactions yet.\n");
+    else {
+        while (t) {
+            printf("[%s %d] ", t->type, t->amount);
+            t = t->next;
+        }
+        printf("\n");
+    }
+}
+
+int main() {
+    int choice, accNo, amount;
+    char name[MAX_NAME], type[20];
+
+    while (1) {
+        printf("\n--- Bank Menu ---\n");
+        printf("1. Create Account\n");
+        printf("2. Add Transaction (deposit/withdraw)\n");
+        printf("3. Process Transaction\n");
+        printf("4. Undo Last Transaction\n");
+        printf("5. Show Account\n");
+        printf("6. Exit\n");
+        printf("Enter choice: ");
+        scanf("%d", &choice);
+
+        switch (choice) {
+            case 1:
+                printf("Enter Account No: ");
+                scanf("%d", &accNo);
+                printf("Enter Name: ");
+                scanf("%s", name);
+                printf("Enter Initial Balance: ");
+                scanf("%d", &amount);
+                createAccount(accNo, name, amount);
+                break;
+
+            case 2:
+                printf("Enter Account No: ");
+                scanf("%d", &accNo);
+                printf("Enter Type (deposit/withdraw): ");
+                scanf("%s", type);
+                printf("Enter Amount: ");
+                scanf("%d", &amount);
+                enqueue(accNo, type, amount);
+                printf("Transaction added to queue.\n");
+                break;
+
+            case 3:
+                processTransaction();
+                break;
+
+            case 4:
+                undoLastTransaction();
+                break;
+
+            case 5:
+                printf("Enter Account No: ");
+                scanf("%d", &accNo);
+                showAccount(accNo);
+                break;
+
+            case 6:
+                exit(0);
+            default:
+                printf("Invalid choice!\n");
+        }
+    }
+}
